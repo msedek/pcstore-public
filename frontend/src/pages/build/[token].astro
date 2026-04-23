@@ -1,0 +1,383 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Header from '../../components/Header.astro';
+import Footer from '../../components/Footer.astro';
+
+// Token is read client-side to keep this page fully static
+const { token } = Astro.params;
+---
+
+<Layout
+  title="Build compartido — PCStore"
+  description="Visualizá este build de PC con precios reales de tiendas chilenas."
+>
+  <div class="page-wrapper">
+    <Header currentPath="" />
+
+    <main class="main">
+      <div id="build-view" data-token={token}>
+        <!-- Loading state -->
+        <div id="loading-state" class="status-box">
+          <div class="spinner"></div>
+          <p class="status-text">Cargando build…</p>
+        </div>
+
+        <!-- Error state (hidden by default) -->
+        <div id="error-state" class="status-box" style="display:none">
+          <p class="error-icon">✕</p>
+          <p class="status-text" id="error-message">No se pudo cargar el build.</p>
+          <a href="/" class="back-link">← Ir al inicio</a>
+        </div>
+
+        <!-- Build content (hidden by default) -->
+        <div id="build-content" style="display:none">
+          <div class="build-header">
+            <div>
+              <h1 class="build-title" id="build-name">Build compartido</h1>
+              <p class="build-meta" id="build-meta"></p>
+            </div>
+            <a href="/" class="cta-btn">Armar mi propia PC →</a>
+          </div>
+
+          <!-- Items table -->
+          <div class="card" id="items-card">
+            <div class="card-header">
+              <span class="label-small">Componentes</span>
+            </div>
+            <div id="items-list" class="items-list"></div>
+            <div class="card-footer">
+              <span class="label-small">Total</span>
+              <span class="total-price font-mono" id="total-price"></span>
+            </div>
+          </div>
+
+          <!-- Non-new notice -->
+          <p id="nonnew-notice" class="nonnew-notice" style="display:none">
+            Este build incluye piezas Open Box o reacondicionadas. Verificá las garantías antes de comprar.
+          </p>
+        </div>
+      </div>
+    </main>
+
+    <Footer />
+  </div>
+</Layout>
+
+<script>
+  import { buildsApi } from '../../lib/api';
+  import type { BuildOut, BuildItemOut } from '../../lib/types';
+
+  const view = document.getElementById('build-view');
+  const token = view?.dataset.token ?? '';
+
+  const loadingEl = document.getElementById('loading-state')!;
+  const errorEl = document.getElementById('error-state')!;
+  const errorMsg = document.getElementById('error-message')!;
+  const contentEl = document.getElementById('build-content')!;
+
+  const buildNameEl = document.getElementById('build-name')!;
+  const buildMetaEl = document.getElementById('build-meta')!;
+  const itemsListEl = document.getElementById('items-list')!;
+  const totalPriceEl = document.getElementById('total-price')!;
+  const nonnewNotice = document.getElementById('nonnew-notice')!;
+
+  function fmt(n: number): string {
+    return new Intl.NumberFormat('es-CL', {
+      style: 'currency',
+      currency: 'CLP',
+      maximumFractionDigits: 0,
+    }).format(n);
+  }
+
+  function conditionBadge(condition: string): string {
+    if (!condition || condition === 'new') return '';
+    const map: Record<string, { bg: string; label: string }> = {
+      open_box: { bg: '#FF5722', label: 'OPEN BOX' },
+      refurbished: { bg: '#FF9800', label: 'REACOND.' },
+    };
+    const s = map[condition];
+    if (!s) return '';
+    return `<span style="display:inline-block;border-radius:3px;padding:1px 4px;font-size:0.6rem;font-weight:600;letter-spacing:0.04em;background-color:${s.bg};color:#fff;">${s.label}</span>`;
+  }
+
+  function renderBuild(build: BuildOut) {
+    buildNameEl.textContent = build.name ?? 'Build compartido';
+
+    const date = new Date(build.created_at).toLocaleDateString('es-CL', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    });
+    buildMetaEl.textContent = `Creado el ${date} · ${build.items.length} componente${build.items.length !== 1 ? 's' : ''}`;
+
+    totalPriceEl.textContent = fmt(build.total_price);
+
+    const hasNonNew = build.items.some(
+      (i) => i.condition && i.condition !== 'new'
+    );
+    if (hasNonNew) nonnewNotice.style.display = '';
+
+    itemsListEl.innerHTML = build.items
+      .map(
+        (item: BuildItemOut) => `
+        <div class="item-row">
+          <span class="item-category">${item.category_name}</span>
+          <div class="item-info">
+            <div class="item-name-row">
+              <span class="item-name">${item.product_name}</span>
+              ${conditionBadge(item.condition)}
+            </div>
+            <span class="item-store">${item.store_name}</span>
+          </div>
+          <span class="item-price font-mono">${fmt(item.price_at_add)}</span>
+        </div>
+      `
+      )
+      .join('');
+
+    loadingEl.style.display = 'none';
+    contentEl.style.display = '';
+  }
+
+  async function load() {
+    if (!token) {
+      loadingEl.style.display = 'none';
+      errorMsg.textContent = 'Token de build no válido.';
+      errorEl.style.display = '';
+      return;
+    }
+
+    const res = await buildsApi.getByToken(token);
+
+    if (res.ok) {
+      renderBuild(res.data);
+    } else {
+      loadingEl.style.display = 'none';
+      errorMsg.textContent =
+        res.status === 404
+          ? 'Este build no existe o fue eliminado.'
+          : `No se pudo cargar el build: ${res.error}`;
+      errorEl.style.display = '';
+    }
+  }
+
+  load();
+</script>
+
+<style>
+  .page-wrapper {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+
+  .main {
+    flex: 1;
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 2.5rem 1.5rem 4rem;
+    width: 100%;
+  }
+
+  /* ── Status states ── */
+  .status-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    padding: 5rem 0;
+    text-align: center;
+  }
+
+  .spinner {
+    width: 24px;
+    height: 24px;
+    border: 2px solid #262626;
+    border-top-color: #06B6D4;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .status-text {
+    font-size: 0.875rem;
+    color: #525252;
+  }
+
+  .error-icon {
+    font-size: 1.5rem;
+    color: #EF4444;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .back-link {
+    font-size: 0.8rem;
+    color: #06B6D4;
+    text-decoration: none;
+    transition: opacity 200ms;
+  }
+
+  .back-link:hover {
+    opacity: 0.75;
+  }
+
+  /* ── Build header ── */
+  .build-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1.5rem;
+    margin-bottom: 1.75rem;
+    flex-wrap: wrap;
+  }
+
+  .build-title {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: #F5F5F5;
+    margin: 0 0 0.25rem;
+  }
+
+  .build-meta {
+    font-size: 0.8rem;
+    color: #525252;
+    margin: 0;
+  }
+
+  .cta-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.625rem 1.25rem;
+    border-radius: 0.5rem;
+    background-color: #06B6D4;
+    color: #0A0A0A;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 200ms;
+  }
+
+  .cta-btn:hover {
+    background-color: #0891B2;
+  }
+
+  /* ── Card ── */
+  .card {
+    background-color: #161616;
+    border: 1px solid #262626;
+    border-radius: 0.75rem;
+    overflow: hidden;
+    margin-bottom: 1rem;
+  }
+
+  .card-header {
+    padding: 0.75rem 1.25rem;
+    border-bottom: 1px solid #262626;
+  }
+
+  .label-small {
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #525252;
+  }
+
+  .card-footer {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 1rem 1.25rem;
+    border-top: 1px solid #262626;
+    background-color: #0E0E0E;
+  }
+
+  .total-price {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #F5F5F5;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* ── Items ── */
+  .items-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .item-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 0.75rem 1.25rem;
+    border-bottom: 1px solid #262626;
+  }
+
+  .item-row:last-child {
+    border-bottom: none;
+  }
+
+  .item-category {
+    flex-shrink: 0;
+    min-width: 100px;
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #525252;
+    padding-top: 2px;
+  }
+
+  .item-info {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .item-name-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .item-name {
+    font-size: 0.875rem;
+    color: #F5F5F5;
+    line-height: 1.4;
+  }
+
+  .item-store {
+    font-size: 0.7rem;
+    color: #525252;
+  }
+
+  .item-price {
+    flex-shrink: 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #06B6D4;
+    font-family: 'JetBrains Mono', monospace;
+    padding-top: 2px;
+  }
+
+  /* ── Non-new notice ── */
+  .nonnew-notice {
+    font-size: 0.75rem;
+    color: #FF9800;
+    line-height: 1.5;
+    margin-bottom: 1rem;
+  }
+
+  /* ── Font mono helper (for inline script usage) ── */
+  .font-mono {
+    font-family: 'JetBrains Mono', monospace;
+  }
+</style>

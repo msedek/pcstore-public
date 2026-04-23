@@ -1,0 +1,127 @@
+---
+export interface Props {
+  currentPath?: string;
+}
+
+const { currentPath = '/' } = Astro.props;
+
+const navLinks = [
+  { href: '/configurator', label: 'Configurar PC' },
+  { href: '/products', label: 'Productos' },
+  { href: '/stores', label: 'Tiendas' },
+];
+---
+
+<header class="header">
+  <div class="header-inner">
+    <!-- Logo -->
+    <a href="/" class="logo" aria-label="PCStore inicio">
+      <span class="logo-mark">PC</span><span class="logo-store">Store</span>
+    </a>
+
+    <!-- Nav links -->
+    <nav class="nav" aria-label="Navegación principal">
+      {navLinks.map(({ href, label }) => (
+        <a
+          href={href}
+          class={`nav-link${currentPath === href ? ' nav-link--active' : ''}`}
+        >
+          {label}
+        </a>
+      ))}
+    </nav>
+
+    <!-- CTA -->
+    <a href="/configurator" class="cta-btn">
+      Armar PC
+    </a>
+  </div>
+</header>
+
+<style>
+  .header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background-color: rgba(10, 10, 10, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .header-inner {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 0 1.5rem;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+  }
+
+  .logo {
+    text-decoration: none;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 1.1rem;
+    letter-spacing: -0.5px;
+  }
+
+  .logo-mark {
+    color: var(--color-accent);
+  }
+
+  .logo-store {
+    color: var(--color-text-primary);
+  }
+
+  .nav {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-left: auto;
+  }
+
+  .nav-link {
+    padding: 0.375rem 0.75rem;
+    border-radius: 0.375rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    text-decoration: none;
+    transition: color 200ms, background-color 200ms;
+  }
+
+  .nav-link:hover,
+  .nav-link--active {
+    color: var(--color-text-primary);
+    background-color: var(--color-bg-elevated);
+  }
+
+  .nav-link--active {
+    color: var(--color-accent);
+  }
+
+  .cta-btn {
+    margin-left: 1rem;
+    padding: 0.375rem 1rem;
+    border-radius: 0.375rem;
+    background-color: var(--color-accent);
+    color: var(--color-bg-primary);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 200ms;
+    white-space: nowrap;
+  }
+
+  .cta-btn:hover {
+    background-color: var(--color-accent-hover);
+  }
+
+  @media (max-width: 640px) {
+    .nav {
+      display: none;
+    }
+  }
+</style>
